@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Support Ticket Router — Multi-Agent Demo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f10;
+      --surface: #18181b;
+      --surface2: #222226;
+      --border: #2e2e34;
+      --border2: #3a3a42;
+      --text: #e8e8ea;
+      --text2: #9898a4;
+      --text3: #5e5e6e;
+      --accent: #4f8ef7;
+      --accent-dim: #1a2d50;
+      --green: #34c87a;
+      --green-dim: #0f2e1e;
+      --amber: #f0a443;
+      --amber-dim: #2e1f08;
+      --red: #f05b5b;
+      --red-dim: #2e0f0f;
+      --purple: #a78bfa;
+      --purple-dim: #1e1730;
+      --radius: 8px;
+      --font: 'DM Sans', 'Helvetica Neue', sans-serif;
+      --mono: 'DM Mono', 'Fira Mono', monospace;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 20px;
+      height: 48px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      background: var(--surface);
+    }
+    .topbar-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+    .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .topbar-sub { font-size: 12px; color: var(--text3); margin-left: 4px; font-weight: 400; }
+    .spacer { flex: 1; }
+    .api-status { font-size: 11px; color: var(--text3); display: flex; align-items: center; gap: 5px; }
+    .api-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+    /* ── Layout ── */
+    .layout {
+      display: grid;
+      grid-template-columns: 220px 1fr 300px;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      background: var(--surface);
+    }
+    .sidebar-head {
+      padding: 12px 14px 8px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text3);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .email-row {
+      padding: 10px 14px;
+      cursor: pointer;
+      border-left: 2px solid transparent;
+      transition: background 0.1s;
+    }
+    .email-row:hover { background: var(--surface2); }
+    .email-row.active { background: var(--surface2); border-left-color: var(--accent); }
+    .email-row.unread .e-subject { font-weight: 500; color: var(--text); }
+    .e-from { font-size: 11px; color: var(--text2); margin-bottom: 2px; display: flex; justify-content: space-between; }
+    .e-time { font-size: 10px; color: var(--text3); }
+    .e-subject { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+    .e-preview { font-size: 11px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .unread-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: inline-block; margin-right: 4px; flex-shrink: 0; }
+
+    /* ── Email viewer ── */
+    .viewer {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-right: 1px solid var(--border);
+    }
+    .viewer-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .viewer-title { font-size: 13px; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn {
+      padding: 6px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border2);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 12px;
+      font-family: var(--font);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.1s, border-color 0.1s;
+    }
+    .btn:hover { background: #2c2c34; border-color: #4e4e5e; }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #3a7cf6; }
+    .viewer-body { padding: 20px; overflow-y: auto; flex: 1; }
+    .email-meta { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .email-from { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+    .email-sub { font-size: 13px; color: var(--text2); margin-bottom: 3px; }
+    .email-to { font-size: 11px; color: var(--text3); }
+    .email-body-text { font-size: 13px; line-height: 1.75; color: var(--text2); white-space: pre-wrap; font-family: var(--mono); }
+    .placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 10px; color: var(--text3); }
+    .placeholder svg { opacity: 0.3; }
+    .placeholder p { font-size: 13px; }
+
+    /* ── Pipeline panel ── */
+    .panel { display: flex; flex-direction: column; overflow: hidden; background: var(--surface); }
+    .panel-head {
+      padding: 12px 14px 10px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text3);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .panel-body { padding: 14px; overflow-y: auto; flex: 1; }
+
+    /* Steps */
+    .step-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: var(--radius);
+      transition: background 0.15s;
+    }
+    .step.running { background: var(--accent-dim); }
+    .step.done { background: var(--green-dim); }
+    .step.escalated { background: var(--amber-dim); }
+    .step.error-state { background: var(--red-dim); }
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text3);
+      flex-shrink: 0;
+    }
+    .step.running .step-num { border-color: var(--accent); color: var(--accent); animation: spin 0.8s linear infinite; }
+    .step.done .step-num { border-color: var(--green); color: var(--green); }
+    .step.escalated .step-num { border-color: var(--amber); color: var(--amber); }
+    .step.error-state .step-num { border-color: var(--red); color: var(--red); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .step-info { flex: 1; min-width: 0; }
+    .step-name { font-size: 12px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+    .step.running .step-name { color: var(--accent); }
+    .step.done .step-name { color: var(--green); }
+    .step.escalated .step-name { color: var(--amber); }
+    .step-detail { font-size: 11px; color: var(--text3); }
+
+    /* Badges */
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .badge-tech { background: var(--accent-dim); color: var(--accent); }
+    .badge-license { background: var(--amber-dim); color: var(--amber); }
+    .badge-billing { background: var(--red-dim); color: var(--red); }
+    .badge-feature { background: var(--purple-dim); color: var(--purple); }
+    .badge-general { background: var(--surface2); color: var(--text2); }
+    .badge-high { background: var(--red-dim); color: var(--red); }
+    .badge-medium { background: var(--amber-dim); color: var(--amber); }
+    .badge-low { background: var(--green-dim); color: var(--green); }
+    .badge-escalate { background: var(--amber-dim); color: var(--amber); }
+
+    /* Confidence bar */
+    .conf { margin-bottom: 14px; }
+    .conf-label { font-size: 11px; color: var(--text3); margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .conf-track { height: 3px; background: var(--border); border-radius: 2px; }
+    .conf-fill { height: 100%; border-radius: 2px; background: var(--green); transition: width 0.5s ease; }
+
+    /* Draft box */
+    .draft-box {
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+      background: var(--surface2);
+      padding: 12px 14px;
+    }
+    .draft-label { font-size: 11px; font-weight: 600; color: var(--accent); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .draft-to { font-size: 11px; color: var(--text3); margin-bottom: 8px; }
+    .draft-text {
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--text2);
+      white-space: pre-wrap;
+      max-height: 180px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      padding-right: 4px;
+    }
+    .draft-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+    /* Audit log */
+    .log-section { margin-top: 14px; }
+    .log-title { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 6px; }
+    .log-body {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text3);
+      line-height: 1.7;
+      max-height: 130px;
+      overflow-y: auto;
+    }
+
+    /* Escalation notice */
+    .escalation-box {
+      border: 1px solid var(--amber);
+      border-radius: var(--radius);
+      background: var(--amber-dim);
+      padding: 12px 14px;
+      font-size: 12px;
+      color: var(--amber);
+      line-height: 1.5;
+    }
+    .escalation-box strong { display: block; margin-bottom: 4px; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">
+    <div class="logo-dot"></div>
+    Support Router
+    <span class="topbar-sub">multi-agent demo</span>
+  </div>
+  <div class="spacer"></div>
+  <div class="api-status"><div class="api-dot"></div> Claude API</div>
+</div>
+
+<div class="layout">
+
+  <!-- Sidebar: inbox -->
+  <div class="sidebar">
+    <div class="sidebar-head">Inbox</div>
+    <div id="emailList"></div>
+  </div>
+
+  <!-- Email viewer -->
+  <div class="viewer">
+    <div class="viewer-toolbar">
+      <span class="viewer-title" id="toolbarTitle">Select a ticket</span>
+      <button class="btn primary" id="runBtn" onclick="runPipeline()" disabled>Run pipeline →</button>
+    </div>
+    <div class="viewer-body" id="viewerBody">
+      <div class="placeholder">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="2" y="4" width="20" height="16" rx="2"/>
+          <path d="M2 7l10 7 10-7"/>
+        </svg>
+        <p>Select an email to begin</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pipeline panel -->
+  <div class="panel">
+    <div class="panel-head">Agent Pipeline</div>
+    <div class="panel-body" id="panelBody">
+      <div class="step-list" id="stepList">
+        <div class="step" id="step-triage">
+          <div class="step-num">1</div>
+          <div class="step-info"><div class="step-name">Triage Agent</div><div class="step-detail" id="detail-triage">Waiting for ticket</div></div>
+        </div>
+        <div class="step" id="step-router">
+          <div class="step-num">2</div>
+          <div class="step-info"><div class="step-name">Router</div><div class="step-detail" id="detail-router">Waiting</div></div>
+        </div>
+        <div class="step" id="step-specialist">
+          <div class="step-num">3</div>
+          <div class="step-info"><div class="step-name">Specialist Agent</div><div class="step-detail" id="detail-specialist">Waiting</div></div>
+        </div>
+        <div class="step" id="step-draft">
+          <div class="step-num">4</div>
+          <div class="step-info"><div class="step-name">Gmail Draft</div><div class="step-detail" id="detail-draft">Waiting</div></div>
+        </div>
+      </div>
+      <div id="resultArea"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+const API_BASE = 'http://localhost:8000';
+
+// ── Demo emails ──────────────────────────────────────────────────────────────
+const EMAILS = [
+  { id:0, from:'Marco Rossi', fromEmail:'marco.r@gmail.com', subject:'Fatal error after theme activation', preview:'Class not found on line 47…', time:'9:14 AM', unread:true,
+    body:`Hi Support,\n\nI just purchased and activated the Kalium theme and I'm getting a fatal PHP error:\n\n  Fatal error: Class 'Kalium_Theme_Options' not found in /wp-content/themes/kalium/functions.php on line 47\n\nMy setup:\n- WordPress 6.5\n- PHP 8.1\n- WooCommerce 8.9\n\nI've tried deactivating all plugins but the error persists. This is for a client site going live tomorrow.\n\nThanks,\nMarco` },
+  { id:1, from:'Sarah Kwan', fromEmail:'sarah.kwan@outlook.com', subject:'License for multiple client domains?', preview:'Do I need 3 separate licenses…', time:'8:50 AM', unread:true,
+    body:`Hello,\n\nI bought a regular license for the Phlox theme last week. I now have a new client who wants the same theme on their domain — completely separate site, different owner.\n\nDo I need to purchase a new license for each site? Is there an agency license available?\n\nAlso, does the license include future theme updates?\n\nBest,\nSarah` },
+  { id:2, from:'DevStudio AG', fromEmail:'projects@devstudio.ch', subject:'Duplicate charge — order #ENV-88821', preview:'We were charged twice for…', time:'Yesterday', unread:false,
+    body:`To whom it may concern,\n\nWe noticed our credit card was charged twice for order #ENV-88821 (Phlox Pro).\n\nTransaction 1: CHF 59.00 — 26 Apr 2026\nTransaction 2: CHF 59.00 — 26 Apr 2026\n\nPlease issue a refund for the duplicate. I've attached our bank statement.\n\nKind regards,\nLukas Bauer\nDevStudio AG` },
+  { id:3, from:'Priya Mehta', fromEmail:'priya.m@designco.in', subject:'Feature request: sticky sidebar option', preview:'Would love a sticky widget area…', time:'Yesterday', unread:false,
+    body:`Hi there,\n\nLove the Phlox theme — using it on 4 client sites. One recurring request: a sticky sidebar option for blog pages.\n\nCurrently the sidebar scrolls with the page. A "sticky on scroll" toggle in the customizer would be great.\n\nIs this on your roadmap?\n\nThanks!\nPriya` },
+];
+
+const BADGE_CLASS = { technical:'badge-tech', license:'badge-license', billing:'badge-billing', feature:'badge-feature', general:'badge-general' };
+const URGENCY_CLASS = { high:'badge-high', medium:'badge-medium', low:'badge-low' };
+
+let activeId = null;
+let running = false;
+
+// ── Render sidebar ───────────────────────────────────────────────────────────
+function renderList() {
+  document.getElementById('emailList').innerHTML = EMAILS.map(e => `
+    <div class="email-row${e.unread?' unread':''}${activeId===e.id?' active':''}" onclick="selectEmail(${e.id})">
+      <div class="e-from">
+        <span>${e.unread?'<span class="unread-dot"></span>':''} ${e.from}</span>
+        <span class="e-time">${e.time}</span>
+      </div>
+      <div class="e-subject">${e.subject}</div>
+      <div class="e-preview">${e.preview}</div>
+    </div>`).join('');
+}
+
+// ── Select email ─────────────────────────────────────────────────────────────
+function selectEmail(id) {
+  activeId = id;
+  running = false;
+  renderList();
+  const e = EMAILS[id];
+  document.getElementById('toolbarTitle').textContent = e.subject;
+  document.getElementById('runBtn').disabled = false;
+  document.getElementById('runBtn').textContent = 'Run pipeline →';
+  document.getElementById('viewerBody').innerHTML = `
+    <div class="email-meta">
+      <div class="email-from">${e.from} <span style="font-weight:400;color:var(--text3);">&lt;${e.fromEmail}&gt;</span></div>
+      <div class="email-sub">${e.subject}</div>
+      <div class="email-to">To: support@yourthemes.com · ${e.time}</div>
+    </div>
+    <div class="email-body-text">${e.body}</div>`;
+  resetPanel();
+}
+
+// ── Reset panel steps ────────────────────────────────────────────────────────
+function resetPanel() {
+  ['triage','router','specialist','draft'].forEach(k => {
+    document.getElementById('step-'+k).className = 'step';
+    document.getElementById('detail-'+k).textContent = 'Waiting';
+  });
+  document.getElementById('resultArea').innerHTML = '';
+}
+
+// ── Update a step ────────────────────────────────────────────────────────────
+function setStep(key, state, detail) {
+  const el = document.getElementById('step-'+key);
+  const num = el.querySelector('.step-num');
+  el.className = 'step ' + state;
+  document.getElementById('detail-'+key).textContent = detail || '';
+  if (state === 'done') num.textContent = '✓';
+  else if (state === 'running') num.textContent = '↻';
+  else if (state === 'escalated') num.textContent = '!';
+  else num.textContent = {triage:'1',router:'2',specialist:'3',draft:'4'}[key];
+}
+
+// ── Run pipeline — calls FastAPI backend ─────────────────────────────────────
+async function runPipeline() {
+  if (activeId === null || running) return;
+  running = true;
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.textContent = 'Processing...';
+  resetPanel();
+  EMAILS[activeId].unread = false;
+  renderList();
+
+  const e = EMAILS[activeId];
+
+  // Animate steps while waiting for the backend
+  setStep('triage', 'running', 'Classifying...');
+
+  try {
+    const resp = await fetch(`${API_BASE}/pipeline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from_name:  e.from,
+        from_email: e.fromEmail,
+        subject:    e.subject,
+        body:       e.body,
+      }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `Server error ${resp.status}`);
+    }
+
+    const result = await resp.json();
+
+    // Replay step states from audit log timing
+    const { triage, routing, escalated } = result;
+    const conf = Math.round(triage.confidence * 100);
+
+    setStep('triage', 'done', `${triage.category} / ${triage.urgency} / ${conf}% conf`);
+    if (escalated) {
+      setStep('router', 'escalated', routing.reason);
+      setStep('specialist', 'escalated', 'Skipped — escalated');
+      setStep('draft', 'escalated', 'Skipped — escalated');
+      renderEscalation(result);
+    } else {
+      setStep('router', 'done', `→ ${routing.specialist} specialist`);
+      setStep('specialist', 'done', 'Reply drafted');
+      setStep('draft', 'done', 'Draft saved');
+      renderDraft(e, result);
+    }
+
+  } catch (err) {
+    setStep('triage', 'error-state', err.message);
+    document.getElementById('resultArea').innerHTML = `
+      <div style="font-size:12px;color:var(--red);padding:8px 0;line-height:1.6">
+        <strong>Connection error</strong><br>
+        ${err.message}<br><br>
+        Make sure the backend is running:<br>
+        <code style="font-size:11px">cd backend && uvicorn main:app --reload</code>
+      </div>`;
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Re-run →';
+  running = false;
+}
+
+// ── Render draft result ──────────────────────────────────────────────────────
+function renderDraft(email, result) {
+  const { triage, routing, draft, audit_log, duration_ms } = result;
+  const conf = Math.round(triage.confidence * 100);
+  document.getElementById('resultArea').innerHTML = `
+    <div class="badges">
+      <span class="badge ${BADGE_CLASS[triage.category]||'badge-general'}">${triage.category}</span>
+      <span class="badge ${URGENCY_CLASS[triage.urgency]||'badge-medium'}">${triage.urgency}</span>
+    </div>
+    <div class="conf">
+      <div class="conf-label"><span>Confidence</span><span>${conf}%</span></div>
+      <div class="conf-track"><div class="conf-fill" style="width:${conf}%"></div></div>
+    </div>
+    <div class="draft-box">
+      <div class="draft-label">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        Draft saved to Gmail
+      </div>
+      <div class="draft-to">To: ${email.from} &lt;${email.fromEmail}&gt;</div>
+      <div class="draft-text">${draft}</div>
+      <div class="draft-actions">
+        <button class="btn primary" onclick="alert('In production: opens Gmail draft for review and sending.')">Review in Gmail ↗</button>
+        <button class="btn" onclick="resetPanel()">Clear</button>
+      </div>
+    </div>
+    <div class="log-section">
+      <div class="log-title">Audit log — ${duration_ms}ms total</div>
+      <div class="log-body">${audit_log.join('\n')}</div>
+    </div>`;
+}
+
+// ── Render escalation result ─────────────────────────────────────────────────
+function renderEscalation(result) {
+  const { triage, routing, audit_log, duration_ms } = result;
+  const conf = Math.round(triage.confidence * 100);
+  document.getElementById('resultArea').innerHTML = `
+    <div class="badges">
+      <span class="badge ${BADGE_CLASS[triage.category]||'badge-general'}">${triage.category}</span>
+      <span class="badge badge-escalate">escalated</span>
+    </div>
+    <div class="conf">
+      <div class="conf-label"><span>Confidence</span><span>${conf}%</span></div>
+      <div class="conf-track"><div class="conf-fill" style="width:${conf}%;background:var(--amber)"></div></div>
+    </div>
+    <div class="escalation-box">
+      <strong>⚠ Routed to human review</strong>
+      ${routing.reason}
+    </div>
+    <div class="log-section">
+      <div class="log-title">Audit log — ${duration_ms}ms total</div>
+      <div class="log-body">${audit_log.join('\n')}</div>
+    </div>`;
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+renderList();
+</script>
+
+</body>
+</html>
